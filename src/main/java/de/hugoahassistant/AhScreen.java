@@ -8,13 +8,13 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 
 public class AhScreen extends Screen {
     private EditBox amountBox;
     private EditBox priceBox;
     private Button startButton;
-    private String status = "Bereit";
+    private static String status = "Bereit";
     private static boolean running = false;
     private static int wantedAmount = 64;
     private static int wantedPrice = 10000;
@@ -74,12 +74,12 @@ public class AhScreen extends Screen {
 
         // Finish a split: the chosen quantity is in an empty hotbar slot; the remainder is returned.
         if (splitInProgress) {
-            mc.gameMode.handleInventoryMouseClick(menu.containerId, splitSourceMenuSlot, 0, ClickType.PICKUP, player);
+            mc.gameMode.handleContainerInput(menu.containerId, splitSourceMenuSlot, 0, ContainerInput.PICKUP, player);
             splitInProgress = false;
             activeHotbar = splitTargetMenuSlot - 36;
             player.getInventory().setSelectedSlot(activeHotbar);
             HugoAHAssistant.sendAhCommand(wantedPrice);
-            status = "Angebot gesendet: " + wantedAmount;
+            status = "Angebot gesendet: " + splitCount;
             waitTicks = 60;
             scanIndex = 0; // rescan after server has had time to update inventory
             return;
@@ -103,29 +103,29 @@ public class AhScreen extends Screen {
             ItemStack stack = player.getInventory().getItem(invIndex);
             if (stack.isEmpty()) continue;
             int sourceMenuSlot = invIndex < 9 ? 36 + invIndex : invIndex;
-            if (stack.getCount() < wantedAmount) continue;
+            int offerAmount = Math.min(wantedAmount, stack.getCount());
 
-            if (stack.getCount() == wantedAmount) {
+            if (stack.getCount() == offerAmount) {
                 if (invIndex < 9) {
                     activeHotbar = invIndex;
                     return;
                 }
                 int emptyHotbar = findEmptyHotbar(player.getInventory());
-                if (emptyHotbar < 0) { status = "Kein freier Hotbar-Slot zum Verkaufen"; running = false; refreshButton(); return; }
-                mc.gameMode.handleInventoryMouseClick(menu.containerId, sourceMenuSlot, emptyHotbar, ClickType.SWAP, player);
+                if (emptyHotbar < 0) { status = "Kein freier Hotbar-Slot zum Verkaufen"; running = false; return; }
+                mc.gameMode.handleContainerInput(menu.containerId, sourceMenuSlot, emptyHotbar, ContainerInput.SWAP, player);
                 activeHotbar = emptyHotbar;
                 return;
             }
 
             // Split wantedAmount items into a free hotbar slot using normal inventory clicks.
             int target = findEmptyHotbar(player.getInventory());
-            if (target < 0) { status = "Bitte einen Hotbar-Slot freimachen"; running = false; refreshButton(); return; }
+            if (target < 0) { status = "Bitte einen Hotbar-Slot freimachen"; running = false; return; }
             splitSourceMenuSlot = sourceMenuSlot;
             splitTargetMenuSlot = 36 + target;
-            splitCount = wantedAmount;
-            mc.gameMode.handleInventoryMouseClick(menu.containerId, sourceMenuSlot, 0, ClickType.PICKUP, player);
+            splitCount = offerAmount;
+            mc.gameMode.handleContainerInput(menu.containerId, sourceMenuSlot, 0, ContainerInput.PICKUP, player);
             for (int i = 0; i < splitCount; i++) {
-                mc.gameMode.handleInventoryMouseClick(menu.containerId, splitTargetMenuSlot, 1, ClickType.PICKUP, player);
+                mc.gameMode.handleContainerInput(menu.containerId, splitTargetMenuSlot, 1, ContainerInput.PICKUP, player);
             }
             // Return the cursor remainder to the original source slot on the next tick.
             splitInProgress = true;
@@ -134,7 +134,6 @@ public class AhScreen extends Screen {
         }
         running = false;
         status = "Fertig – keine passenden Items mehr gefunden";
-        refreshButton();
     }
 
     private static int findEmptyHotbar(Inventory inventory) {
